@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>今天吃什么 🍽️</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    background: #f7f3ee;
+    min-height: 100vh;
+    color: #2d2d2d;
+  }
+
+  .header {
+    background: #fff;
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 1px 8px rgba(0,0,0,0.06);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-left { display: flex; align-items: center; gap: 10px; }
+  .back-btn {
+    background: none; border: none; font-size: 22px; cursor: pointer;
+    display: none; padding: 4px 8px; border-radius: 8px;
+  }
+  .back-btn:hover { background: #f0f0f0; }
+  .header h1 { font-size: 20px; font-weight: 700; }
+  .header-date { font-size: 13px; color: #999; margin-top: 2px; }
+  .manage-btn {
+    background: #ff6b35; color: #fff; border: none;
+    border-radius: 20px; padding: 8px 16px; font-size: 14px;
+    cursor: pointer; font-weight: 500;
+  }
+  .manage-btn:hover { background: #e85c27; }
+
+  .page { display: none; padding: 20px; max-width: 480px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* 加载状态 */
+  .loading-mask {
+    position: fixed; inset: 0; background: rgba(247,243,238,0.9);
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; z-index: 500;
+    font-size: 15px; color: #999; gap: 12px;
+  }
+  .loading-mask.hide { display: none; }
+  .spinner {
+    width: 36px; height: 36px; border: 3px solid #ffd4c2;
+    border-top-color: #ff6b35; border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* 同步状态指示 */
+  .sync-bar {
+    font-size: 12px; color: #aaa; text-align: center;
+    padding: 6px; display: none;
+  }
+  .sync-bar.show { display: block; }
+  .sync-bar.saving { color: #ff9966; }
+  .sync-bar.saved { color: #52c41a; }
+  .sync-bar.error { color: #ff4d4d; }
+
+  .banner {
+    background: linear-gradient(135deg, #ff6b35, #f7c59f);
+    border-radius: 20px; padding: 24px 20px; margin-bottom: 20px;
+    color: #fff; text-align: center;
+  }
+  .banner h2 { font-size: 22px; margin-bottom: 6px; }
+  .banner p { font-size: 14px; opacity: 0.9; margin-bottom: 16px; }
+  .random-btn {
+    background: #fff; color: #ff6b35; border: none; border-radius: 30px;
+    padding: 12px 28px; font-size: 16px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15); transition: transform 0.1s;
+  }
+  .random-btn:hover { transform: scale(1.03); }
+  .random-btn:active { transform: scale(0.97); }
+
+  .overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45); z-index: 200;
+    align-items: center; justify-content: center;
+  }
+  .overlay.show { display: flex; }
+  .modal {
+    background: #fff; border-radius: 24px; padding: 32px 28px;
+    text-align: center; max-width: 320px; width: 90%;
+    animation: popIn 0.25s ease;
+  }
+  @keyframes popIn {
+    from { transform: scale(0.85); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+  .modal-emoji { font-size: 56px; margin-bottom: 12px; }
+  .modal-shop { font-size: 14px; color: #999; margin-bottom: 4px; }
+  .modal-dish { font-size: 26px; font-weight: 700; color: #2d2d2d; margin-bottom: 20px; }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions button {
+    flex: 1; padding: 12px; border-radius: 14px; border: none;
+    font-size: 15px; cursor: pointer; font-weight: 500;
+  }
+  .btn-reroll { background: #f0f0f0; color: #555; }
+  .btn-confirm { background: #ff6b35; color: #fff; }
+
+  .section-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; color: #444; }
+  .shop-list { display: flex; flex-direction: column; gap: 12px; }
+  .shop-card {
+    background: #fff; border-radius: 16px; padding: 16px;
+    display: flex; align-items: center; gap: 14px; cursor: pointer;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.05); transition: transform 0.1s, box-shadow 0.1s;
+  }
+  .shop-card:hover { transform: translateY(-2px); box-shadow: 0 4px 14px rgba(0,0,0,0.1); }
+  .shop-icon { font-size: 38px; width: 54px; text-align: center; flex-shrink: 0; }
+  .shop-info { flex: 1; }
+  .shop-name { font-size: 17px; font-weight: 700; margin-bottom: 4px; }
+  .shop-desc { font-size: 13px; color: #999; margin-bottom: 4px; }
+  .shop-count {
+    display: inline-block; background: #fff3ee; color: #ff6b35;
+    font-size: 12px; padding: 2px 8px; border-radius: 10px; font-weight: 500;
+  }
+  .shop-arrow { color: #ccc; font-size: 18px; }
+
+  .shop-detail-header {
+    background: #fff; border-radius: 16px; padding: 20px;
+    text-align: center; margin-bottom: 16px;
+  }
+  .shop-detail-icon { font-size: 52px; margin-bottom: 8px; }
+  .shop-detail-name { font-size: 22px; font-weight: 700; }
+  .shop-detail-desc { font-size: 14px; color: #999; margin-top: 4px; }
+
+  .dish-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .dish-card {
+    background: #fff; border-radius: 14px; padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  }
+  .dish-info { flex: 1; }
+  .dish-name { font-size: 16px; font-weight: 600; }
+  .dish-meta { font-size: 13px; color: #aaa; margin-top: 3px; }
+  .dish-delete {
+    background: none; border: none; color: #ddd;
+    font-size: 20px; cursor: pointer; padding: 4px 8px; border-radius: 8px;
+  }
+  .dish-delete:hover { color: #ff4d4d; background: #fff0f0; }
+
+  .add-btn {
+    width: 100%; padding: 14px; background: #fff;
+    border: 2px dashed #ffc4a8; border-radius: 14px;
+    color: #ff6b35; font-size: 15px; font-weight: 500;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .add-btn:hover { background: #fff8f5; }
+
+  .manage-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+  .manage-card {
+    background: #fff; border-radius: 14px; padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+  }
+  .manage-card-left { display: flex; align-items: center; gap: 10px; }
+  .manage-card-icon { font-size: 28px; }
+  .manage-card-name { font-size: 16px; font-weight: 600; }
+  .delete-btn {
+    background: none; border: none; color: #ddd;
+    font-size: 20px; cursor: pointer; padding: 4px 8px; border-radius: 8px;
+  }
+  .delete-btn:hover { color: #ff4d4d; background: #fff0f0; }
+
+  .form-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.45); z-index: 300;
+    align-items: flex-end; justify-content: center;
+  }
+  .form-overlay.show { display: flex; }
+  .form-sheet {
+    background: #fff; border-radius: 24px 24px 0 0;
+    padding: 28px 24px 36px; width: 100%; max-width: 480px;
+    animation: slideUp 0.25s ease;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(60px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .form-title { font-size: 18px; font-weight: 700; margin-bottom: 20px; }
+  .form-group { margin-bottom: 14px; }
+  .form-label { font-size: 13px; color: #888; margin-bottom: 6px; display: block; }
+  .form-input {
+    width: 100%; padding: 12px 14px; border: 1.5px solid #eee;
+    border-radius: 12px; font-size: 15px; outline: none; transition: border-color 0.15s;
+  }
+  .form-input:focus { border-color: #ff6b35; }
+  .emoji-picker { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+  .emoji-option {
+    font-size: 26px; width: 44px; height: 44px; display: flex;
+    align-items: center; justify-content: center; border-radius: 10px;
+    cursor: pointer; border: 2px solid transparent; transition: border-color 0.1s, background 0.1s;
+  }
+  .emoji-option:hover { background: #f5f5f5; }
+  .emoji-option.selected { border-color: #ff6b35; background: #fff3ee; }
+  .form-submit {
+    width: 100%; padding: 14px; background: #ff6b35; color: #fff;
+    border: none; border-radius: 14px; font-size: 16px; font-weight: 700;
+    cursor: pointer; margin-top: 6px;
+  }
+  .form-submit:hover { background: #e85c27; }
+  .form-cancel {
+    width: 100%; padding: 12px; background: none; color: #999;
+    border: none; font-size: 15px; cursor: pointer; margin-top: 4px;
+  }
+
+  .empty { text-align: center; padding: 40px 20px; color: #bbb; }
+  .empty-icon { font-size: 48px; margin-bottom: 10px; }
+  .empty p { font-size: 14px; }
+
+  .toast {
+    position: fixed; bottom: 80px; left: 50%;
+    transform: translateX(-50%) translateY(10px);
+    background: rgba(0,0,0,0.75); color: #fff; padding: 10px 20px;
+    border-radius: 20px; font-size: 14px; opacity: 0;
+    transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+    z-index: 999; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- 加载遮罩 -->
+<div class="loading-mask" id="loadingMask">
+  <div class="spinner"></div>
+  <span>正在加载数据…</span>
+</div>
+
+<!-- 顶部导航 -->
+<div class="header">
+  <div class="header-left">
+    <button class="back-btn" id="backBtn" onclick="goBack()">←</button>
+    <div>
+      <h1 id="headerTitle">今天吃什么 🍽️</h1>
+      <div class="header-date" id="headerDate"></div>
+    </div>
+  </div>
+  <button class="manage-btn" id="manageBtn" onclick="goManage()">管理商家</button>
+</div>
+
+<!-- 同步状态条 -->
+<div class="sync-bar" id="syncBar"></div>
+
+<!-- 首页 -->
+<div class="page active" id="page-home">
+  <div class="banner">
+    <h2>今天吃什么？</h2>
+    <p>选不了？让我帮你决定</p>
+    <button class="random-btn" onclick="randomDish()">🎲 随机一下</button>
+  </div>
+  <div class="section-title">附近商家</div>
+  <div class="shop-list" id="shopList"></div>
+  <div class="empty" id="emptyShop" style="display:none">
+    <div class="empty-icon">🏪</div>
+    <p>还没有商家，去右上角添加一个吧</p>
+  </div>
+</div>
+
+<!-- 商家详情页 -->
+<div class="page" id="page-detail">
+  <div class="shop-detail-header">
+    <div class="shop-detail-icon" id="detailIcon"></div>
+    <div class="shop-detail-name" id="detailName"></div>
+    <div class="shop-detail-desc" id="detailDesc"></div>
+  </div>
+  <div class="section-title">菜单</div>
+  <div class="dish-list" id="dishList"></div>
+  <div class="empty" id="emptyDish" style="display:none">
+    <div class="empty-icon">🍴</div>
+    <p>还没有菜品，点下面按钮添加</p>
+  </div>
+  <button class="add-btn" onclick="showAddDish()">+ 添加菜品</button>
+</div>
+
+<!-- 管理商家页 -->
+<div class="page" id="page-manage">
+  <div class="manage-list" id="manageList"></div>
+  <div class="empty" id="emptyManage" style="display:none">
+    <div class="empty-icon">🏪</div>
+    <p>还没有商家</p>
+  </div>
+  <button class="add-btn" onclick="showAddShop()">+ 添加商家</button>
+</div>
+
+<!-- 随机结果弹窗 -->
+<div class="overlay" id="randomOverlay" onclick="closeRandom(event)">
+  <div class="modal">
+    <div class="modal-emoji" id="randomEmoji"></div>
+    <div class="modal-shop" id="randomShop"></div>
+    <div class="modal-dish" id="randomDishName"></div>
+    <div class="modal-actions">
+      <button class="btn-reroll" onclick="randomDish()">🎲 换一个</button>
+      <button class="btn-confirm" onclick="closeRandom()">就这个！</button>
+    </div>
+  </div>
+</div>
+
+<!-- 添加商家表单 -->
+<div class="form-overlay" id="addShopOverlay" onclick="closeForm('addShopOverlay', event)">
+  <div class="form-sheet">
+    <div class="form-title">添加商家</div>
+    <div class="form-group">
+      <label class="form-label">商家图标</label>
+      <div class="emoji-picker" id="shopEmojiPicker"></div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">商家名称</label>
+      <input class="form-input" id="shopNameInput" placeholder="例如：楼下小炒" maxlength="20">
+    </div>
+    <div class="form-group">
+      <label class="form-label">简介（选填）</label>
+      <input class="form-input" id="shopDescInput" placeholder="例如：家常菜，干净实惠" maxlength="40">
+    </div>
+    <button class="form-submit" onclick="addShop()">确认添加</button>
+    <button class="form-cancel" onclick="closeForm('addShopOverlay')">取消</button>
+  </div>
+</div>
+
+<!-- 添加菜品表单 -->
+<div class="form-overlay" id="addDishOverlay" onclick="closeForm('addDishOverlay', event)">
+  <div class="form-sheet">
+    <div class="form-title">添加菜品</div>
+    <div class="form-group">
+      <label class="form-label">菜品名称</label>
+      <input class="form-input" id="dishNameInput" placeholder="例如：番茄炒蛋" maxlength="20">
+    </div>
+    <div class="form-group">
+      <label class="form-label">备注（选填）</label>
+      <input class="form-input" id="dishNoteInput" placeholder="例如：¥28，招牌菜" maxlength="40">
+    </div>
+    <button class="form-submit" onclick="addDish()">确认添加</button>
+    <button class="form-cancel" onclick="closeForm('addDishOverlay')">取消</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ========== 云端配置 ==========
+const API_KEY = '$2a$10$U6kNt0ks9ZNZW1oc/RF/GO.ZefTX7HvOsLKHWJKnD5Fzydvw9fRTy';
+const BIN_ID  = '69e088b536566621a8bbc17c';
+const BASE_URL = 'https://api.jsonbin.io/v3/b/' + BIN_ID;
+
+let appData = { shops: [] };
+let currentShopId = null;
+let saveTimer = null;
+
+// ========== 云端读写 ==========
+async function loadFromCloud() {
+  try {
+    const res = await fetch(BASE_URL + '/latest', {
+      headers: { 'X-Master-Key': API_KEY }
+    });
+    const json = await res.json();
+    appData = json.record;
+    setSyncBar('', false);
+  } catch(e) {
+    setSyncBar('⚠️ 加载失败，使用本地缓存', 'error');
+    const raw = localStorage.getItem('eatwhat_cache');
+    if (raw) appData = JSON.parse(raw);
+  }
+  localStorage.setItem('eatwhat_cache', JSON.stringify(appData));
+}
+
+async function saveToCloud() {
+  setSyncBar('正在保存…', 'saving');
+  try {
+    await fetch(BASE_URL, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Master-Key': API_KEY
+      },
+      body: JSON.stringify(appData)
+    });
+    localStorage.setItem('eatwhat_cache', JSON.stringify(appData));
+    setSyncBar('✓ 已同步', 'saved');
+    setTimeout(() => setSyncBar('', false), 2000);
+  } catch(e) {
+    setSyncBar('⚠️ 同步失败，数据已本地保存', 'error');
+  }
+}
+
+// 防抖保存（1.5秒内合并多次操作）
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveToCloud, 1500);
+}
+
+function setSyncBar(msg, type) {
+  const bar = document.getElementById('syncBar');
+  bar.className = 'sync-bar' + (type ? ' show ' + type : '');
+  bar.textContent = msg;
+}
+
+// ========== 日期 ==========
+function setDate() {
+  const now = new Date();
+  const days = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];
+  document.getElementById('headerDate').textContent =
+    `${now.getMonth()+1}月${now.getDate()}日 · ${days[now.getDay()]}`;
+}
+setDate();
+
+// ========== 页面路由 ==========
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function goManage() {
+  document.getElementById('headerTitle').textContent = '管理商家';
+  document.getElementById('headerDate').style.display = 'none';
+  document.getElementById('backBtn').style.display = 'block';
+  document.getElementById('manageBtn').style.display = 'none';
+  renderManage();
+  showPage('manage');
+}
+
+function goBack() {
+  goHome();
+}
+
+function goHome() {
+  document.getElementById('headerTitle').textContent = '今天吃什么 🍽️';
+  document.getElementById('headerDate').style.display = 'block';
+  document.getElementById('backBtn').style.display = 'none';
+  document.getElementById('manageBtn').style.display = 'block';
+  renderHome();
+  showPage('home');
+}
+
+function goDetail(shopId) {
+  const shop = appData.shops.find(s => s.id === shopId);
+  if (!shop) return;
+  currentShopId = shopId;
+  document.getElementById('headerTitle').textContent = shop.name;
+  document.getElementById('headerDate').style.display = 'none';
+  document.getElementById('backBtn').style.display = 'block';
+  document.getElementById('manageBtn').style.display = 'none';
+  renderDetail(shop);
+  showPage('detail');
+}
+
+// ========== 渲染 ==========
+function renderHome() {
+  const list = document.getElementById('shopList');
+  const empty = document.getElementById('emptyShop');
+  list.innerHTML = '';
+  if (!appData.shops || appData.shops.length === 0) {
+    empty.style.display = 'block'; return;
+  }
+  empty.style.display = 'none';
+  appData.shops.forEach(shop => {
+    const card = document.createElement('div');
+    card.className = 'shop-card';
+    card.onclick = () => goDetail(shop.id);
+    card.innerHTML = `
+      <div class="shop-icon">${shop.icon}</div>
+      <div class="shop-info">
+        <div class="shop-name">${shop.name}</div>
+        <div class="shop-desc">${shop.desc || '暂无简介'}</div>
+        <span class="shop-count">${shop.dishes.length} 道菜</span>
+      </div>
+      <div class="shop-arrow">›</div>`;
+    list.appendChild(card);
+  });
+}
+
+function renderDetail(shop) {
+  document.getElementById('detailIcon').textContent = shop.icon;
+  document.getElementById('detailName').textContent = shop.name;
+  document.getElementById('detailDesc').textContent = shop.desc || '';
+  const list = document.getElementById('dishList');
+  const empty = document.getElementById('emptyDish');
+  list.innerHTML = '';
+  if (shop.dishes.length === 0) { empty.style.display = 'block'; return; }
+  empty.style.display = 'none';
+  shop.dishes.forEach(dish => {
+    const card = document.createElement('div');
+    card.className = 'dish-card';
+    card.innerHTML = `
+      <div class="dish-info">
+        <div class="dish-name">${dish.name}</div>
+        ${dish.note ? `<div class="dish-meta">${dish.note}</div>` : ''}
+      </div>
+      <button class="dish-delete" onclick="deleteDish('${dish.id}')">×</button>`;
+    list.appendChild(card);
+  });
+}
+
+function renderManage() {
+  const list = document.getElementById('manageList');
+  const empty = document.getElementById('emptyManage');
+  list.innerHTML = '';
+  if (!appData.shops || appData.shops.length === 0) {
+    empty.style.display = 'block'; return;
+  }
+  empty.style.display = 'none';
+  appData.shops.forEach(shop => {
+    const card = document.createElement('div');
+    card.className = 'manage-card';
+    card.innerHTML = `
+      <div class="manage-card-left">
+        <span class="manage-card-icon">${shop.icon}</span>
+        <span class="manage-card-name">${shop.name}</span>
+      </div>
+      <button class="delete-btn" onclick="deleteShop('${shop.id}')">×</button>`;
+    list.appendChild(card);
+  });
+}
+
+// ========== 随机推荐 ==========
+function randomDish() {
+  const all = [];
+  appData.shops.forEach(s => s.dishes.forEach(d => all.push({ shop: s, dish: d })));
+  if (all.length === 0) { showToast('还没有菜品，先去添加吧～'); return; }
+  const pick = all[Math.floor(Math.random() * all.length)];
+  document.getElementById('randomEmoji').textContent = pick.shop.icon;
+  document.getElementById('randomShop').textContent = pick.shop.name;
+  document.getElementById('randomDishName').textContent = pick.dish.name;
+  document.getElementById('randomOverlay').classList.add('show');
+}
+
+function closeRandom(e) {
+  if (!e || e.target === document.getElementById('randomOverlay'))
+    document.getElementById('randomOverlay').classList.remove('show');
+}
+
+// ========== 商家操作 ==========
+const shopEmojis = ['🍜','🍛','🍱','🍔','🍕','🍣','🌮','🥘','🍲','🥗','🍝','🍗','🥩','🍤','🫕','🏠','⭐','🌟'];
+let selectedEmoji = shopEmojis[0];
+
+function showAddShop() {
+  selectedEmoji = shopEmojis[0];
+  document.getElementById('shopNameInput').value = '';
+  document.getElementById('shopDescInput').value = '';
+  const picker = document.getElementById('shopEmojiPicker');
+  picker.innerHTML = '';
+  shopEmojis.forEach(e => {
+    const el = document.createElement('div');
+    el.className = 'emoji-option' + (e === selectedEmoji ? ' selected' : '');
+    el.textContent = e;
+    el.onclick = () => {
+      selectedEmoji = e;
+      picker.querySelectorAll('.emoji-option').forEach(x => x.classList.remove('selected'));
+      el.classList.add('selected');
+    };
+    picker.appendChild(el);
+  });
+  document.getElementById('addShopOverlay').classList.add('show');
+  setTimeout(() => document.getElementById('shopNameInput').focus(), 300);
+}
+
+function addShop() {
+  const name = document.getElementById('shopNameInput').value.trim();
+  if (!name) { showToast('请填写商家名称'); return; }
+  appData.shops.push({
+    id: 's' + Date.now(), icon: selectedEmoji, name,
+    desc: document.getElementById('shopDescInput').value.trim(), dishes: []
+  });
+  scheduleSave();
+  closeForm('addShopOverlay');
+  renderManage();
+  showToast('✅ 添加成功');
+}
+
+function deleteShop(id) {
+  if (!confirm('确认删除这个商家吗？菜品也会一起删除。')) return;
+  appData.shops = appData.shops.filter(s => s.id !== id);
+  scheduleSave();
+  renderManage();
+  showToast('已删除');
+}
+
+// ========== 菜品操作 ==========
+function showAddDish() {
+  document.getElementById('dishNameInput').value = '';
+  document.getElementById('dishNoteInput').value = '';
+  document.getElementById('addDishOverlay').classList.add('show');
+  setTimeout(() => document.getElementById('dishNameInput').focus(), 300);
+}
+
+function addDish() {
+  const name = document.getElementById('dishNameInput').value.trim();
+  if (!name) { showToast('请填写菜品名称'); return; }
+  const shop = appData.shops.find(s => s.id === currentShopId);
+  if (!shop) return;
+  shop.dishes.push({
+    id: 'd' + Date.now(), name,
+    note: document.getElementById('dishNoteInput').value.trim()
+  });
+  scheduleSave();
+  closeForm('addDishOverlay');
+  renderDetail(shop);
+  showToast('✅ 菜品已添加');
+}
+
+function deleteDish(dishId) {
+  const shop = appData.shops.find(s => s.id === currentShopId);
+  if (!shop) return;
+  shop.dishes = shop.dishes.filter(d => d.id !== dishId);
+  scheduleSave();
+  renderDetail(shop);
+  showToast('已删除');
+}
+
+function closeForm(id, e) {
+  if (!e || e.target === document.getElementById(id))
+    document.getElementById(id).classList.remove('show');
+}
+
+// ========== Toast ==========
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ========== 启动 ==========
+(async () => {
+  await loadFromCloud();
+  document.getElementById('loadingMask').classList.add('hide');
+  renderHome();
+})();
+</script>
+</body>
+</html>
